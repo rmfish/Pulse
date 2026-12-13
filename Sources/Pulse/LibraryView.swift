@@ -339,19 +339,7 @@ struct LibraryView: View {
             if let client = library.client { await library.loadFavorites(using: client) }
         }
         .sheet(item: $playlistLookupSong) { request in
-            if let client = library.client {
-                let song = request.song
-                PlaylistSongLookup(client: client, song: song, sourcePlaylistID: request.playlistTrack?.playlistID) { playlist in
-                    guard library.client?.sessionID == client.sessionID else { return }
-                    if library.downloadedMusicOnly, !library.restoredOffline {
-                        if OfflineAudio.file(for: song, using: client) == nil {
-                            library.selectMusicScope(downloadedOnly: false)
-                        }
-                    }
-                    playlistLookupSong = nil
-                    openPlaylistContaining(playlist, song: song, playlistTrack: request.playlistTrack)
-                }
-            }
+            playlistLookupSheet(for: request)
         }
         .sheet(isPresented: $connecting) {
             ConnectionForm(library: library, playback: playback)
@@ -426,6 +414,24 @@ struct LibraryView: View {
             searchGenre = nil
         }
         .animation(.easeInOut(duration: 0.18), value: section)
+    }
+
+    @ViewBuilder
+    private func playlistLookupSheet(for request: SongRevealRequest) -> some View {
+        if let client = library.client {
+            let song = request.song
+            PlaylistSongLookup(client: client,
+                               song: song,
+                               sourcePlaylistID: request.playlistTrack?.playlistID) { playlist in
+                guard library.client?.sessionID == client.sessionID else { return }
+                if library.downloadedMusicOnly, !library.restoredOffline,
+                   OfflineAudio.file(for: song, using: client) == nil {
+                    library.selectMusicScope(downloadedOnly: false)
+                }
+                playlistLookupSong = nil
+                openPlaylistContaining(playlist, song: song, playlistTrack: request.playlistTrack)
+            }
+        }
     }
 
     private var downloadIssuePresented: Binding<Bool> {

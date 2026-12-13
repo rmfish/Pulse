@@ -444,12 +444,13 @@ private struct CoverBackdrop: View {
                 TimelineView(.animation(minimumInterval: 1.0 / 16, paused: reduceMotion || !playback.playing)) { _ in
                     let time = playback.player.currentTime().seconds
                     let phase = reduceMotion || !time.isFinite ? 0 : time / 11
-                    MeshGradient(width: 3, height: 3, points: [
+                    let points: [SIMD2<Float>] = [
                         SIMD2(0, 0), SIMD2(0.5, 0), SIMD2(1, 0),
                         SIMD2(0, 0.5), SIMD2(0.5 + Float(sin(phase)) * 0.11,
                                               0.5 + Float(sin(phase * 0.71)) * 0.09), SIMD2(1, 0.5),
                         SIMD2(0, 1), SIMD2(0.5, 1), SIMD2(1, 1)
-                    ], colors: palette.colors)
+                    ]
+                    MeshGradient(width: 3, height: 3, points: points, colors: palette.colors)
                 }
                 .id(palette.id)
                 .transition(.opacity)
@@ -488,19 +489,23 @@ private struct CoverBackdrop: View {
             return true
         }
         guard didDraw else { return nil }
-        let samples = stride(from: 0, to: bytes.count, by: 4).map { index in
-            SIMD3(Double(bytes[index]), Double(bytes[index + 1]), Double(bytes[index + 2])) / 255
+        let samples: [SIMD3<Double>] = stride(from: 0, to: bytes.count, by: 4).map { index -> SIMD3<Double> in
+            let red = Double(bytes[index])
+            let green = Double(bytes[index + 1])
+            let blue = Double(bytes[index + 2])
+            return SIMD3<Double>(red, green, blue) / 255
         }
-        let average = samples.reduce(SIMD3<Double>.zero, +) / Double(samples.count)
+        let average: SIMD3<Double> = samples.reduce(SIMD3<Double>.zero, +) / Double(samples.count)
         let peak = max(average.x, average.y, average.z)
         let saturation = (peak - min(average.x, average.y, average.z)) / max(0.01, peak)
         let scale = (0.43 + saturation * 0.17) / max(0.24, peak)
         let lift = 0.045 * (1 - saturation * 0.8)
         let neutralMix = saturation * saturation * 0.027
-        return samples.map { sample in
-            let color = (sample * 0.18 + average * 0.82) * scale + SIMD3(repeating: lift)
-            let neutral = SIMD3(repeating: max(color.x, color.y, color.z))
-            let softened = color + (neutral - color) * neutralMix
+        return samples.map { sample -> Color in
+            let base: SIMD3<Double> = sample * 0.18 + average * 0.82
+            let color: SIMD3<Double> = base * scale + SIMD3<Double>(repeating: lift)
+            let neutral: SIMD3<Double> = SIMD3<Double>(repeating: max(color.x, color.y, color.z))
+            let softened: SIMD3<Double> = color + (neutral - color) * neutralMix
             return Color(red: min(1, softened.x), green: min(1, softened.y), blue: min(1, softened.z))
         }
     }

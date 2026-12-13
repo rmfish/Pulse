@@ -1,43 +1,84 @@
 # Pulse
 
-用 SwiftUI 和 AVFoundation 构建的轻量级 macOS Navidrome 播放器。最低目标为 macOS 26。浮动导航和播放条使用系统 Liquid Glass。
+A lightweight Navidrome client for macOS, built with SwiftUI and AVFoundation.
+Targets macOS 26; the floating navigation and playback bar use the system Liquid Glass material.
 
-## 下载
+**English** | [简体中文](README.zh-CN.md)
 
-从 [Releases](https://github.com/rmfish/Pulse/releases) 下载最新的 `Pulse-*-macos-arm64.dmg`，打开后把 `Pulse.app` 拖入「应用程序」。当前 Release 为 Apple Silicon 构建，使用 ad hoc 签名；首次打开时请右键选择「打开」，或执行：
+## Screenshots
+
+| <img src="docs/screenshots/home.png" width="480"> | <img src="docs/screenshots/albums.png" width="480"> |
+| :--: | :--: |
+| **Home** — curated shelves, recent plays and radio recommendations above the floating player bar. | **Albums** — an adaptive cover grid with instant favourite stars. |
+
+| <img src="docs/screenshots/artists.png" width="480"> | <img src="docs/screenshots/songs.png" width="480"> |
+| :--: | :--: |
+| **Artists** — a two-column artist page with the current track highlighted in pink. | **Songs** — sortable table with title, duration, artist, album, genre, rating and play count. |
+
+| <img src="docs/screenshots/search.png" width="480"> | <img src="docs/screenshots/queue.png" width="480"> |
+| :--: | :--: |
+| **Search** — best matches followed by artist, album and song sections. | **Queue** — a side panel for Now Playing, Up Next and History. |
+
+| <img src="docs/screenshots/album.png" width="480"> | <img src="docs/screenshots/immersive.png" width="480"> |
+| :--: | :--: |
+| **Album** — hero artwork, shuffle / play / favourite controls and a full track list. | **Immersive Now Playing** — artwork-driven background, lyrics and autoplay / transition queues. |
+
+> The interface is currently Simplified Chinese.
+
+## Features
+
+- Native SwiftUI app with a single Swift toolchain build — no Xcode project or Electron runtime.
+- Streams from Navidrome: original audio first, with an automatic MP3 transcode fallback.
+- Downloads tracks for offline listening; the downloaded library stays browsable when the server or Keychain is unavailable.
+- Browse albums, artists, songs, genres, playlists and favourites, with search grouped into best matches and sections.
+- Immersive Now Playing view: artwork-tinted background, timestamped lyrics that highlight and scroll with playback, and tap-to-seek lines.
+- Menu bar mini player, system playback controls, and a floating player bar that follows you across pages.
+- Playlist import and export.
+- Password storage in the macOS Keychain, or a session-only connection without touching the Keychain.
+- Liquid Glass floating navigation and playback bar; motion respects the system Reduce Motion setting.
+
+## Download & Install
+
+Grab the latest `Pulse-*-macos-arm64.dmg` from [Releases](https://github.com/rmfish/Pulse/releases) and drag `Pulse.app` into Applications.
+
+The current release is an Apple Silicon build signed ad hoc. On first launch, right-click the app and choose **Open**, or clear the quarantine flag:
 
 ```sh
 xattr -dr com.apple.quarantine /Applications/Pulse.app
 ```
 
-## 发布
+## Build from Source
 
-推送 `v*` 标签会触发 GitHub Actions，在 macOS 26 runner 上构建并把 dmg 上传到对应的 Release：
-
-```sh
-git tag v0.1.1
-git push origin v0.1.1
-```
-
-## 构建与运行
-
-需要 Xcode 或 Command Line Tools 提供的 Swift 6 工具链和 macOS 26 系列 SDK。
+You need a Swift 6 toolchain and the macOS 26 SDK (Xcode 26 or the Command Line Tools).
 
 ```sh
 ./build.sh
 open dist/Pulse.app
 ```
 
-点「连接音乐库」，填写你自己的 Navidrome 服务器地址、用户名和密码。可通过侧栏底部的齿轮更换 HTTPS 服务器或断开连接。默认把密码保存在 macOS 钥匙串中。取消勾选「在钥匙串中记住密码」可仅在本次运行中连接，连接和断开都无需访问钥匙串。之前保存的连接仍可在下次启动时恢复。如果暂时无法读取钥匙串，已下载的曲目仍可在离线模式浏览和播放。通过「重新连接」恢复在线功能。连接页的「重试已保存的连接」会再次尝试读取钥匙串并恢复队列。
+`build.sh` compiles `Sources/Pulse/*.swift` and produces a signed `.app` in `dist/`. If the Keychain contains exactly one valid code-signing identity it is used automatically; set `PULSE_SIGN_IDENTITY` to a certificate name or fingerprint when several are installed. With no identity the app is signed ad hoc and may ask for Keychain access again after each rebuild. `PULSE_SWIFTC` overrides the compiler path.
 
-从专辑或搜索结果选择歌曲即可建立播放队列。菜单栏的 Pulse 图标可打开迷你播放器，调整进度和音量，或重新打开主窗口。
+## Connect to Navidrome
 
-首页的「最近添加」可横向浏览，下方展示全部专辑。点击浮动播放条的歌名或侧栏的「正在播放」可打开沉浸封面，点击歌词图标可打开歌词。Navidrome 返回时间戳时，歌词会随播放进度高亮并滚动，点击一句可跳转到对应位置。普通歌词可手动滚动。封面背景会随播放进度缓慢变化，并遵循系统的「减少动态效果」设置。
+Click **连接音乐库** (Connect library), then enter your own Navidrome server address, username and password. The password is saved in the macOS Keychain by default; clear the remember checkbox to connect for this run only, without Keychain access. Previously saved connections are restored on the next launch.
 
-| 应用内快捷键 | 操作 |
+Use the gear at the bottom of the sidebar to switch to an HTTPS server or to disconnect. If the Keychain is temporarily unavailable, downloaded tracks remain available in offline mode; **Reconnect** restores online features, and **Retry saved connection** on the connection page re-reads the Keychain and restores the queue.
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
 | --- | --- |
-| ⌘F | 搜索 |
-| 空格 | 播放 / 暂停 |
-| ⌥⌘← / ⌥⌘→ | 上一首 / 下一首 |
+| <kbd>⌘F</kbd> | Search |
+| <kbd>Space</kbd> | Play / Pause |
+| <kbd>⌥⌘←</kbd> / <kbd>⌥⌘→</kbd> | Previous / Next track |
 
-播放器优先请求原始音频，播放失败时尝试请求 MP3 转码。转码需要服务器支持。构建脚本为当前 Mac 的架构生成本地签名应用。若钥匙串中只有一个有效的代码签名身份，构建会自动使用它。若存在多个，请用 `PULSE_SIGN_IDENTITY` 指定同一个证书名称或指纹。没有证书时会使用 ad hoc 签名，重新构建后可能再次请求钥匙串授权。
+## Releasing
+
+Pushing a `v*` tag triggers GitHub Actions to build on a macOS 26 runner and upload the DMG to that release:
+
+```sh
+git tag v0.1.1
+git push origin v0.1.1
+```
+
+The workflow can also be started manually with a tag. It installs the Swift 6.4.2 toolchain, selects Xcode 26, signs ad hoc, and uploads `Pulse-<version>-macos-<arch>.dmg`.

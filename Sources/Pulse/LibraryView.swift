@@ -221,7 +221,7 @@ struct LibraryView: View {
             }
     }
 
-    private var libraryContent: some View {
+    private var libraryLayout: some View {
         GeometryReader { geometry in
             let panelWidth = MainPlaybackPanelLayout.width(windowWidth: geometry.size.width)
             let hasPanel = playerPanel != nil && library.client != nil
@@ -296,6 +296,10 @@ struct LibraryView: View {
                 .transition(reduceMotion ? .identity : .move(edge: .bottom))
             }
         }
+    }
+
+    private var libraryLayoutObservers: some View {
+        libraryLayout
         .onChange(of: playback.current == nil) { _, isEmpty in
             if isEmpty { setImmersivePresented(false) }
         }
@@ -345,6 +349,10 @@ struct LibraryView: View {
             ConnectionForm(library: library, playback: playback)
                 .tint(.pulse)
         }
+    }
+
+    private var libraryContent: some View {
+        libraryLayoutObservers
         .onChange(of: pendingSongReveal?.id, initial: true) {
             guard let request = pendingSongReveal else { return }
             pendingSongReveal = nil

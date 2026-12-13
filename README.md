@@ -2,6 +2,14 @@
 
 用 SwiftUI 和 AVFoundation 构建的轻量级 macOS Navidrome 播放器。最低目标为 macOS 26。浮动导航和播放条使用系统 Liquid Glass。
 
+## 下载
+
+从 [Releases](https://github.com/rmfish/Pulse/releases) 下载最新的 `Pulse-*-macos-arm64.dmg`，打开后把 `Pulse.app` 拖入「应用程序」。当前 Release 为 Apple Silicon 构建，使用 ad hoc 签名；首次打开时请右键选择「打开」，或执行：
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Pulse.app
+```
+
 ## 构建与运行
 
 需要 Xcode 或 Command Line Tools 提供的 Swift 6 工具链和 macOS 26 系列 SDK。

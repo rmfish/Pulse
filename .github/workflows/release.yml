@@ -24,13 +24,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Cache Swift 6.4.2 toolchain package
+        uses: actions/cache@v4
+        with:
+          path: ~/swift-6.4.2-RELEASE-osx.pkg
+          key: swift-6.4.2-RELEASE-osx-pkg
+
       - name: Install Swift 6.4.2 toolchain
         run: |
           toolchain=/Library/Developer/Toolchains/swift-6.4.2-RELEASE.xctoolchain
           if [[ ! -x "$toolchain/usr/bin/swiftc" ]]; then
-            curl -fL --retry 3 -o "$RUNNER_TEMP/swift.pkg" \
-              https://download.swift.org/swift-6.4.2-release/xcode/swift-6.4.2-RELEASE/swift-6.4.2-RELEASE-osx.pkg
-            sudo installer -pkg "$RUNNER_TEMP/swift.pkg" -target /
+            pkg="$HOME/swift-6.4.2-RELEASE-osx.pkg"
+            if [[ ! -f "$pkg" ]]; then
+              curl -fL --retry 3 -o "$pkg" \
+                https://download.swift.org/swift-6.4.2-release/xcode/swift-6.4.2-RELEASE/swift-6.4.2-RELEASE-osx.pkg
+            fi
+            sudo installer -pkg "$pkg" -target /
           fi
           "$toolchain/usr/bin/swiftc" --version
 

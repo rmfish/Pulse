@@ -1,0 +1,49 @@
+#!/bin/bash
+set -euo pipefail
+image=ghcr.io/worldobservationlog/wrapper-lite:sha-e51e370a6b0660ed9d722fff1add079098aeb935
+name=navidrome-wrapper-lite
+volume=navidrome-wrapper-lite-data
+runtime=(--platform linux/amd64 --privileged --mount "type=volume,source=$volume,target=/app/rootfs/data")
+case "${1:-}" in
+  install)
+    docker pull --platform linux/amd64 "$image"
+    ;;
+  login)
+    # Read credentials inside the disposable container, not from host command arguments.
+    docker run --rm -it "${runtime[@]}" --entrypoint /bin/bash "$image" -ec '
+      read -r -p "Apple Account: " account
+      read -r -s -p "Password: " password
+      printf "\n"
+      mkdir -p /app/rootfs/data/data/com.apple.android.music/files /app/rootfs/etc
+      cp /etc/resolv.conf /app/rootfs/etc/resolv.conf
+      ./wrapper-lite-rootless --base-dir /data --login "$account:$password"
+      unset account password
+      test -s /app/rootfs/data/DEV_TOKEN && test -s /app/rootfs/data/MUSIC_TOKEN || {
+        echo "Apple Music 登录未生成可用会话。" >&2
+        exit 1
+      }
+    '
+    ;;
+  start)
+    docker run -d --rm --name "$name" "${runtime[@]}" \
+      -p 127.0.0.1:12340:12340 --entrypoint /bin/bash "$image" -ec '
+        test -s /app/rootfs/data/DEV_TOKEN && test -s /app/rootfs/data/MUSIC_TOKEN || {
+          echo "请先完成 wrapper login。" >&2
+          exit 1
+        }
+        mkdir -p /app/rootfs/etc
+        cp /etc/resolv.conf /app/rootfs/etc/resolv.conf
+        exec ./wrapper-lite-rootless --base-dir /data --host 0.0.0.0 --port 12340
+      '
+    ;;
+  stop)
+    docker stop "$name"
+    ;;
+  logs)
+    docker logs "$name"
+    ;;
+  *)
+    echo "用法：$0 {install|login|start|stop|logs}" >&2
+    exit 2
+    ;;
+esac

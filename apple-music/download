@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import re
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+from urllib.request import ProxyHandler, build_opener
+
+AMDL = Path(__file__).resolve().parents[1] / ".build/apple-music/amdl"
+LINK = re.compile(r"/[a-zA-Z]{2}/(song|album|artist)/(?:[^/]+/)?[0-9]+/?")
+
+def main():
+    parser = argparse.ArgumentParser(description="批量下载 Apple Music AAC 到 Navidrome 音乐目录")
+    parser.add_argument("--music-dir", required=True, type=Path, help="已挂载且可写的 Navidrome 音乐目录")
+    parser.add_argument("--links", type=Path, help="UTF-8 链接清单，每行一条")
+    parser.add_argument("urls", nargs="*", help="Apple Music 单曲、专辑或歌手链接")
+    args = parser.parse_args()
+    urls = list(args.urls)
+    if args.links:
+        urls.extend(
+            line for line in args.links.read_text(encoding="utf-8-sig").splitlines()
+            if line.strip() and not line.lstrip().startswith("#")
+        )
+    urls = list(dict.fromkeys(url.strip() for url in urls))
+    if not urls:
+        parser.error("请提供 Apple Music 链接或 --links 清单。")
+
+    queue = []
+    for url in urls:
+        parts = urlsplit(url)
+        match = LINK.fullmatch(parts.path)
+        if parts.scheme != "https" or parts.netloc != "music.apple.com" or not match:
+            parser.error(f"需要 Apple Music 单曲、专辑或歌手链接：{url}")
+        song_ids = parse_qs(parts.query, keep_blank_values=True).get("i")
+        if song_ids and (match[1] != "album" or len(song_ids) != 1 or not re.fullmatch("[0-9]+", song_ids[0])):
+            parser.error(f"无效的单曲 ID：{url}")
+        canonical = "https://music.apple.com" + parts.path.rstrip("/")
+        if song_ids:
+            canonical += "?i=" + song_ids[0]
+        job = (canonical, match[1])
+        if job not in queue:
+            queue.append(job)
+
+    dest = args.music_dir.expanduser().resolve(strict=True)
+    if not dest.is_dir():
+        parser.error("音乐目录必须是一个已存在的目录。")
+    if not AMDL.is_file():
+        parser.error("找不到 amdl，请先运行 apple-music/install-amdl。")
+    try:
+        opener = build_opener(ProxyHandler({}))
+        with opener.open("http://127.0.0.1:12340/status", timeout=5) as response:
+            status = json.load(response)
+        if status.get("code") != 0 or not status.get("data", {}).get("regions"):
+            raise ValueError("没有可用 storefront，请先登录。")
+    except (OSError, ValueError) as exc:
+        parser.error(f"wrapper-lite 未就绪（{exc}）。请检查 wrapper login 和 wrapper start。")
+
+    with tempfile.TemporaryDirectory(prefix="amdl-config-") as directory:
+        config = Path(directory) / "config.yaml"
+        # JSON is valid YAML and quotes arbitrary filesystem paths safely.
+        config.write_text(json.dumps({
+            "general": {"lite-server": "http://127.0.0.1:12340", "exit-on-error": True},
+            "media": {"aac-type": "aac-lc", "alac-fix": False},
+            "paths": {
+                "aac": str(dest), "artist-folder": "{ArtistName}",
+                "album-folder": "{AlbumName} [{AlbumId}]",
+                "song-file": "{DiscNumber}-{TrackNumber}. {SongName} [{SongId}]",
+            },
+            "metadata": {
+                "artwork": {"embed": True, "size": "1000x1000", "format": "jpg"},
+                "lyrics": {"embed": False},
+                "tags": {"itunes-id": True, "sort-order": True},
+            },
+            "convert": {"after-download": False},
+        }), encoding="utf-8")
+
+        failures = []
+        for index, (url, kind) in enumerate(queue, start=1):
+            print(f"\n[{index}/{len(queue)}] {url}", flush=True)
+            command = [str(AMDL), "--config", str(config), "--aac"]
+            if kind == "artist":
+                command.append("--all-album")
+            if subprocess.run(command + [url], stdin=subprocess.DEVNULL).returncode:
+                failures.append(url)
+
+    print(f"\n队列完成 {len(queue) - len(failures)}/{len(queue)}，音乐目录 {dest}")
+    if failures:
+        print("未完整完成的链接：\n" + "\n".join(failures), file=sys.stderr)
+    return int(bool(failures))
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except (OSError, ValueError) as exc:
+        sys.exit(f"错误：{exc}")

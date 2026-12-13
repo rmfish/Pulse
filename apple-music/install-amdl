@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"
+build="$root/.build/apple-music"
+revision=452ba0b672d49afffca3f57b0c2c4670a316e2ca
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$build"
+git -C "$work" init -q
+git -C "$work" fetch -q --depth=1 https://github.com/zhaarey/apple-music-downloader.git "$revision"
+git -C "$work" checkout -q FETCH_HEAD
+git -C "$work" apply "$root/apple-music/audio-only.patch"
+cd "$work"
+go build -o "$build/amdl" .
+"$build/amdl" --version

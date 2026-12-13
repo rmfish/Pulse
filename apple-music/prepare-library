@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+import argparse
+import json
+import re
+import subprocess
+import sys
+import unicodedata
+from functools import lru_cache
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+WEB = "https://music.apple.com"
+HERE = Path(__file__).resolve().parent
+
+def fetch(url, headers=None):
+    with urlopen(Request(url, headers=headers or {}), timeout=25) as response:
+        return response.read().decode("utf-8")
+
+def normalize(value):
+    return "".join(c for c in unicodedata.normalize("NFKC", value or "").casefold() if c.isalnum())
+
+def first_match(pattern, value):
+    match = re.search(pattern, value)
+    if not match:
+        raise ValueError("无法读取 Apple Music 网页目录令牌。")
+    return match[0]
+
+def main():
+    parser = argparse.ArgumentParser(description="读取本机「音乐」资料库并生成 AAC 下载清单")
+    parser.add_argument("--storefront", default="cn", help="Apple Music 目录地区")
+    parser.add_argument("--top", type=int, default=10, help="每位播放列表歌手的热门曲目数")
+    parser.add_argument("--representative", action="store_true", help="加入官方代表作歌单，无歌单时加入完整热门排行")
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    if not re.fullmatch("[a-z]{2}", args.storefront) or args.top < 0:
+        parser.error("地区必须是两个小写字母，--top 必须大于或等于零。")
+    snapshot = json.loads(subprocess.check_output(
+        ["osascript", "-l", "JavaScript", str(HERE / "read-library.js")], text=True
+    ))
+    playlist_tracks = [t for p in snapshot["playlists"] for t in p["tracks"]]
+    tracks = {t["id"]: t for t in snapshot["library"] + playlist_tracks}
+    print(f"资料库与播放列表共 {len(tracks)} 首不同的歌曲", flush=True)
+
+    asset = first_match(r"/assets/index~[^/]+\.js", fetch(WEB))
+    token = first_match(r"eyJ[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+\.[A-Za-z0-9_=-]+", fetch(WEB + asset))
+    headers = {"Authorization": f"Bearer {token}", "Origin": WEB, "User-Agent": "Mozilla/5.0"}
+
+    api = "https://amp-api.music.apple.com"
+    catalog_prefix = f"/v1/catalog/{args.storefront}/"
+
+    def catalog(path, **query):
+        return json.loads(fetch(f"{api}{catalog_prefix}{path}?{urlencode(query)}", headers))
+
+    def all_items(page):
+        while True:
+            yield from page.get("data", [])
+            cursor = page.get("next")
+            if not cursor:
+                return
+            if not cursor.startswith(catalog_prefix):
+                raise ValueError("Apple Music 目录分页链接无效。")
+            page = json.loads(fetch(api + cursor, headers))
+
+    def available_items(path, **query):
+        try:
+            return list(all_items(catalog(path, **query)))
+        except HTTPError as exc:
+            if exc.code != 404:
+                raise
+            return []
+
+    @lru_cache(maxsize=None)
+    def search(kind, term):
+        return catalog("search", types=kind, term=term, limit=20).get("results", {}).get(kind, {}).get("data", [])
+
+    @lru_cache(maxsize=None)
+    def album_songs(name, artist):
+        results = search("albums", f"{name} {artist}")
+        for album in results:
+            attrs = album["attributes"]
+            if normalize(attrs["name"]) == normalize(name) and normalize(attrs["artistName"]) == normalize(artist):
+                return catalog(f"albums/{album['id']}/tracks", limit=100)["data"]
+        return []
+
+    def resolve(track):
+        candidates = album_songs(track["album"], track["albumArtist"] or track["artist"])
+        def matches(song):
+            attrs = song["attributes"]
+            return (song["type"] == "songs"
+                    and normalize(attrs["name"]) == normalize(track["title"])
+                    and normalize(attrs["artistName"]) == normalize(track["artist"])
+                    and (not track["duration"] or abs(attrs.get("durationInMillis", 0) / 1000 - track["duration"]) <= 3))
+        exact = [song for song in candidates if matches(song)
+                 and song["attributes"].get("trackNumber") == track["track"]
+                 and song["attributes"].get("discNumber") == track["disc"]]
+        if len(exact) == 1:
+            return exact[0]
+        found = [song for song in search("songs", f"{track['title']} {track['artist']}")
+                 if matches(song) and normalize(song["attributes"]["albumName"]) == normalize(track["album"])]
+        if len(found) == 1:
+            return found[0]
+        return None
+
+    links = {}
+    missed = []
+    resolved = {}
+    for index, track in enumerate(tracks.values(), 1):
+        print(f"[{index}/{len(tracks)}] {track['artist']} · {track['title']}", flush=True)
+        song = resolve(track)
+        if song:
+            links[song["id"]] = song["attributes"]["url"]
+            resolved[track["id"]] = song["id"]
+        else:
+            missed.append(f"曲目 {track['artist']} · {track['album']} · {track['title']}")
+
+    initial = len(links)
+    artists = {}
+    if args.top or args.representative:
+        # Catalog artist IDs cover collaborations without guessing how to split display names.
+        song_ids = list(dict.fromkeys(resolved[t["id"]] for t in playlist_tracks if t["id"] in resolved))
+        for offset in range(0, len(song_ids), 50):
+            ids = ",".join(song_ids[offset:offset + 50])
+            for song in catalog("songs", ids=ids, include="artists")["data"]:
+                for artist in song.get("relationships", {}).get("artists", {}).get("data", []):
+                    artists[artist["id"]] = artist.get("attributes", {}).get("name", artist["id"])
+        seen_playlists = set()
+        for artist_id, name in artists.items():
+            artist = f"artists/{artist_id}"
+            essentials = []
+            if args.representative:
+                featured = available_items(f"{artist}/view/featured-playlists", limit=50)
+                essentials = [playlist for playlist in featured if any(
+                    label in playlist["attributes"]["name"].casefold()
+                    for label in ("代表作", "必聽", "必听", "essentials")
+                )]
+            has_essentials = False
+            for playlist in essentials:
+                playlist_id = playlist["id"]
+                if playlist_id in seen_playlists:
+                    has_essentials = True
+                    continue
+                items = available_items(f"playlists/{playlist_id}/tracks", limit=100)
+                songs = [song for song in items if song["type"] == "songs"]
+                if not songs:
+                    continue
+                seen_playlists.add(playlist_id)
+                has_essentials = True
+                print(f"官方歌单 · {name} · {playlist['attributes']['name']} · {len(songs)} 首", flush=True)
+                for song in songs:
+                    links.setdefault(song["id"], song["attributes"]["url"])
+
+            fallback = args.representative and not has_essentials
+            if fallback or args.top:
+                if fallback:
+                    songs = available_items(f"{artist}/view/top-songs", limit=50)
+                else:
+                    try:
+                        page = catalog(f"{artist}/view/top-songs", limit=min(args.top, 100))
+                        songs = page.get("data", [])[:args.top]
+                    except HTTPError as exc:
+                        if exc.code != 404:
+                            raise
+                        songs = []
+                print(f"热门排行 · {name} · {len(songs)} 首", flush=True)
+                for song in songs:
+                    links.setdefault(song["id"], song["attributes"]["url"])
+
+    args.output.write_text("".join(url + "\n" for url in links.values()), encoding="utf-8")
+    report = args.output.with_suffix(args.output.suffix + ".unmatched")
+    report.write_text("".join(item + "\n" for item in missed), encoding="utf-8")
+    print(f"清单：{initial} 首已有歌曲，新增 {len(links) - initial} 首歌单或排行曲目，{len(missed)} 首待匹配。")
+    print(args.output)
+    if missed:
+        print(report)
+    return int(bool(missed))
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except (OSError, ValueError, subprocess.CalledProcessError) as exc:
+        sys.exit(f"错误：{exc}")

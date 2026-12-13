@@ -1,0 +1,152 @@
+diff --git a/internal/app/rip.go b/internal/app/rip.go
+index 46a874b..6016952 100644
+--- a/internal/app/rip.go
++++ b/internal/app/rip.go
+@@ -24,6 +24,9 @@ type lyricsResult struct {
+ }
+ 
+ func (r *Runner) ripTrack(track *model.Track, token string, mediaUserToken string) {
++	if r.Flags.AAC && track.Type == "music-videos" {
++		return
++	}
+ 	var err error
+ 	r.State.Counter.Total++
+ 	fmt.Printf("Track %d of %d: %s\n", track.TaskNum, track.TaskTotal, track.Type)
+@@ -180,6 +183,16 @@ func (r *Runner) ripTrack(track *model.Track, token string, mediaUserToken strin
+ 		}
+ 	}
+ 
++	finalPath := trackPath
++	tempDir, err := os.MkdirTemp(track.SaveDir, ".amdl-")
++	if err != nil {
++		fmt.Println("Failed to create temporary track directory:", err)
++		r.State.Counter.Error++
++		return
++	}
++	defer os.RemoveAll(tempDir)
++	trackPath = filepath.Join(tempDir, filepath.Base(tempDir)+".part")
++
+ 	//提前获取到的播放列表下track所在的专辑信息
+ 	if track.PreType == "playlists" && r.Config.Metadata.Tags.UseSongInfoForPlaylist {
+ 		if err := track.GetAlbumData(token); err != nil {
+@@ -303,6 +316,13 @@ func (r *Runner) ripTrack(track *model.Track, token string, mediaUserToken strin
+ 		}
+ 	}
+ 
++	if err := os.Rename(trackPath, finalPath); err != nil {
++		fmt.Println("Failed to publish track:", err)
++		r.State.Counter.Error++
++		return
++	}
++	track.SavePath = finalPath
++
+ 	// CONVERSION FEATURE hook
+ 	r.convertIfNeeded(track)
+ 
+@@ -750,7 +770,7 @@ func (r *Runner) ripAlbum(albumId string, token string, storefront string, media
+ 				return nil
+ 			}
+ 		}
+-		return nil
++		return fmt.Errorf("song %s is missing from album %s", urlArg_i, albumId)
+ 	}
+ 	var selected []int
+ 	if !r.Flags.Select {
+@@ -981,6 +1001,9 @@ func (r *Runner) ripSong(songId string, token string, storefront string, mediaUs
+ 		return err
+ 	}
+ 
++	if len(manifest.Data) == 0 || len(manifest.Data[0].Relationships.Albums.Data) == 0 {
++		return fmt.Errorf("no catalog album found for song %s", songId)
++	}
+ 	songData := manifest.Data[0]
+ 	albumId := songData.Relationships.Albums.Data[0].ID
+ 
+diff --git a/internal/app/run.go b/internal/app/run.go
+index da6a281..2a9a71b 100644
+--- a/internal/app/run.go
++++ b/internal/app/run.go
+@@ -101,7 +101,7 @@ func Main() {
+ 	})
+ 	if err != nil {
+ 		fmt.Printf("load Config failed: %v\n", err)
+-		return
++		os.Exit(1)
+ 	}
+ 
+ 	updater.PrintStartupUpdateNotice(r.Config.General.Proxy)
+@@ -116,7 +116,7 @@ func Main() {
+ 	}
+ 	if err := download.Init(r.Config.General.Proxy); err != nil {
+ 		fmt.Printf("proxy config error: %v\n", err)
+-		return
++		os.Exit(1)
+ 	}
+ 	token, err := ampapi.GetToken()
+ 	if err != nil {
+@@ -124,7 +124,7 @@ func Main() {
+ 			token = strings.Replace(r.Config.General.AuthorizationToken, "Bearer ", "", -1)
+ 		} else {
+ 			fmt.Println("Failed to get token.")
+-			return
++			os.Exit(1)
+ 		}
+ 	}
+ 
+@@ -159,7 +159,7 @@ func Main() {
+ 		urlArtistName, urlArtistID, err := r.getUrlArtistName(os.Args[0], token)
+ 		if err != nil {
+ 			fmt.Println("Failed to get artistname.")
+-			return
++			os.Exit(1)
+ 		}
+ 		r.Config.Paths.ArtistFolder = strings.NewReplacer(
+ 			"{UrlArtistName}", r.LimitString(urlArtistName),
+@@ -168,13 +168,9 @@ func Main() {
+ 		albumArgs, err := r.checkArtist(os.Args[0], token, "albums")
+ 		if err != nil {
+ 			fmt.Println("Failed to get artist albums.")
+-			return
+-		}
+-		mvArgs, err := r.checkArtist(os.Args[0], token, "music-videos")
+-		if err != nil {
+-			fmt.Println("Failed to get artist music-videos.")
++			os.Exit(1)
+ 		}
+-		os.Args = append(albumArgs, mvArgs...)
++		os.Args = albumArgs
+ 	}
+ 	albumTotal := len(os.Args)
+ 	for {
+@@ -223,6 +219,7 @@ func Main() {
+ 				err := r.ripSong(songId, token, storefront, r.Config.General.MediaUserToken)
+ 				if err != nil {
+ 					fmt.Println("Failed to rip song:", err)
++					r.State.Counter.Error++
+ 				}
+ 				continue
+ 			}
+@@ -240,6 +237,7 @@ func Main() {
+ 				err := r.ripAlbum(albumId, token, storefront, r.Config.General.MediaUserToken, urlArg_i)
+ 				if err != nil {
+ 					fmt.Println("Failed to rip album:", err)
++					r.State.Counter.Error++
+ 				}
+ 			} else if strings.Contains(urlRaw, "/playlist/") {
+ 				fmt.Println("Playlist")
+@@ -278,6 +276,10 @@ func Main() {
+ 		r.State.Counter = Counter{}
+ 	}
+ 
++	if r.State.Counter.Total == 0 || r.State.Counter.Success != r.State.Counter.Total {
++		os.Exit(1)
++	}
++
+ 	// Print JSON output
+ 	if r.Flags.PrintJSON {
+ 		jsonOutput, err := json.Marshal(r.State.AddedTracks)
+@@ -318,4 +320,3 @@ func progName() string {
+ 	}
+ 	return "amdl"
+ }
+-

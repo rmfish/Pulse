@@ -10,6 +10,15 @@
 xattr -dr com.apple.quarantine /Applications/Pulse.app
 ```
 
+## 发布
+
+推送 `v*` 标签会触发 GitHub Actions，在 macOS 26 runner 上构建并把 dmg 上传到对应的 Release：
+
+```sh
+git tag v0.1.1
+git push origin v0.1.1
+```
+
 ## 构建与运行
 
 需要 Xcode 或 Command Line Tools 提供的 Swift 6 工具链和 macOS 26 系列 SDK。

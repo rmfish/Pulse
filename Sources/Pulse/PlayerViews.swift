@@ -284,7 +284,7 @@ struct PlayerBar: View {
         }
     }
 
-    private var trackMetadata: some View {
+    private var trackMetadata: AnyView {
         let artworkSize: CGFloat = veryNarrow ? 26 : (narrow ? 30 : 34)
         let favorite: ((Song) -> Void)?
         if !veryNarrow, let client = library.client, playback.currentLibraryQueueEntry(using: client) != nil {
@@ -292,7 +292,7 @@ struct PlayerBar: View {
         } else {
             favorite = nil
         }
-        return HStack(spacing: 6) {
+        return AnyView(HStack(spacing: 6) {
             TrackLabel(library: library, playback: playback, size: artworkSize,
                        textSpacing: 1, artworkSpacing: veryNarrow ? 6 : 8, showsAlbum: !veryNarrow,
                        open: library.client == nil ? nil : showNowPlaying,
@@ -303,7 +303,7 @@ struct PlayerBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             moreMenu
                 .padding(.trailing, showsVolume || narrow ? 0 : 7)
-        }
+        })
     }
 
     private var volumeButton: some View {

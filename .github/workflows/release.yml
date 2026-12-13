@@ -20,9 +20,19 @@ jobs:
     timeout-minutes: 30
     env:
       PULSE_SIGN_IDENTITY: "-"
-      PULSE_SWIFT_FLAGS: "-Onone"
+      PULSE_SWIFTC: "/Library/Developer/Toolchains/swift-6.4.2-RELEASE.xctoolchain/usr/bin/swiftc"
     steps:
       - uses: actions/checkout@v4
+
+      - name: Install Swift 6.4.2 toolchain
+        run: |
+          toolchain=/Library/Developer/Toolchains/swift-6.4.2-RELEASE.xctoolchain
+          if [[ ! -x "$toolchain/usr/bin/swiftc" ]]; then
+            curl -fL --retry 3 -o "$RUNNER_TEMP/swift.pkg" \
+              https://download.swift.org/swift-6.4.2-release/xcode/swift-6.4.2-RELEASE/swift-6.4.2-RELEASE-osx.pkg
+            sudo installer -pkg "$RUNNER_TEMP/swift.pkg" -target /
+          fi
+          "$toolchain/usr/bin/swiftc" --version
 
       - name: Select Xcode 26
         run: |

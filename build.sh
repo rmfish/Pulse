@@ -32,8 +32,9 @@ fi
 mkdir -p dist
 binary="$(mktemp "$PWD/dist/.pulse.XXXXXX")"
 trap 'if [[ -f "$binary" ]]; then unlink "$binary"; fi' EXIT
+swift_flags="${PULSE_SWIFT_FLAGS:--O -no-whole-module-optimization}"
 SDKROOT="$sdk" "$(xcrun --find swiftc)" -sdk "$sdk" -swift-version 6 -target "$(uname -m)-apple-macosx26.0" \
-    -parse-as-library -O Sources/Pulse/*.swift -o "$binary"
+    -parse-as-library $swift_flags Sources/Pulse/*.swift -o "$binary"
 
 app="$PWD/dist/Pulse.app"
 mkdir -p "$app/Contents/"{MacOS,Resources}

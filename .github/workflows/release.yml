@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 30
     env:
       PULSE_SIGN_IDENTITY: "-"
+      PULSE_SWIFT_FLAGS: "-Onone"
     steps:
       - uses: actions/checkout@v4
 

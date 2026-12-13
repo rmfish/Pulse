@@ -343,9 +343,10 @@ struct LibraryView: View {
                 let song = request.song
                 PlaylistSongLookup(client: client, song: song, sourcePlaylistID: request.playlistTrack?.playlistID) { playlist in
                     guard library.client?.sessionID == client.sessionID else { return }
-                    if library.downloadedMusicOnly, !library.restoredOffline,
-                       OfflineAudio.file(for: song, using: client) == nil {
-                        library.selectMusicScope(downloadedOnly: false)
+                    if library.downloadedMusicOnly, !library.restoredOffline {
+                        if OfflineAudio.file(for: song, using: client) == nil {
+                            library.selectMusicScope(downloadedOnly: false)
+                        }
                     }
                     playlistLookupSong = nil
                     openPlaylistContaining(playlist, song: song, playlistTrack: request.playlistTrack)

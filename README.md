@@ -1,15 +1,51 @@
-# Pulse
+# Pulse · Native Navidrome player for macOS
 
-A lightweight Navidrome client for macOS, built with SwiftUI and AVFoundation.
-Targets macOS 26; the floating navigation and playback bar use the system Liquid Glass material.
+[简体中文](README.zh-CN.md) · **English**
 
-**English** | [简体中文](README.zh-CN.md)
+Pulse is a lightweight Navidrome client for Mac with a design inspired by Apple Music. Stream your self-hosted music library from a NAS or home server. Download tracks for a flight, click a synced lyric to replay a line, or skip tracks from the menu bar without leaving your work.
 
-## Screenshots
+**[Download for Apple Silicon](https://github.com/rmfish/Pulse/releases/latest)** · macOS 26+ · Simplified Chinese interface · Requires a Navidrome server
 
-| <img src="docs/screenshots/home.png" width="480"> | <img src="docs/screenshots/albums.png" width="480"> |
+![Pulse on macOS showing album artwork, recent plays and the floating playback bar](docs/screenshots/home.png)
+
+## Listen your way
+
+- **Bring your playlists.** Import a playlist XML file exported from Apple Music on Mac. Review the matches in your Navidrome library before importing. Pulse skips missing and ambiguous tracks. You can also export playlists as XML.
+- **Listen offline.** Download tracks before you leave home. Browse and play your downloads even when your server or macOS Keychain is unavailable.
+- **Follow the lyrics.** Now Playing takes its colors from the album cover. When Navidrome supplies timed lyrics, each line lights up as it plays. Click a line to jump there.
+- **Stay in your current app.** Seek and adjust volume in the menu bar mini player, or use macOS media controls. Open the queue to see what’s next and revisit earlier tracks.
+- **Find a recording.** Press ⌘F to search artists, albums and songs together. Browse by genre, revisit favourites or sort songs by play count.
+
+![Now Playing with a background tinted by the album cover](docs/screenshots/immersive.png)
+
+## Get started
+
+1. Download `Pulse-*-macos-arm64.dmg` from [GitHub Releases](https://github.com/rmfish/Pulse/releases/latest). Open the disk image and drag **Pulse.app** to **Applications**. The build is signed ad hoc. If macOS blocks it, verify the source before using **Open Anyway** in **System Settings → Privacy & Security**.
+2. Choose **连接音乐库** (Connect library). Enter your Navidrome HTTPS address, username and password. Clear **在钥匙串中记住密码** to connect for this session only. Otherwise Pulse saves the password in Keychain and reconnects at launch.
+3. Pick a song from an album or search results. Click the title in the floating player to open Now Playing.
+
+Use the gear at the bottom of the sidebar to switch servers or disconnect. After an outage, choose **重新连接** (Reconnect). If Keychain was unavailable, choose **重试已保存的连接** (Retry saved connection) to reload credentials and restore the queue.
+
+## How playback works
+
+Pulse is a native SwiftUI and AVFoundation client. Liquid Glass navigation and playback controls respect Reduce Motion. There’s no Electron runtime.
+
+Pulse requests the original audio through Navidrome’s Subsonic API. If playback fails, it retries with MP3 transcoding when the server supports it. Music comes from your own server. You don’t need an Apple Music subscription.
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| <kbd>⌘F</kbd> | Search |
+| <kbd>Space</kbd> | Play / Pause |
+| <kbd>⌥⌘←</kbd> / <kbd>⌥⌘→</kbd> | Previous / Next track |
+
+<details>
+<summary>More screenshots</summary>
+
+| <img src="docs/screenshots/album.png" width="480"> | <img src="docs/screenshots/albums.png" width="480"> |
 | :--: | :--: |
-| **Home** — curated shelves, recent plays and radio recommendations above the floating player bar. | **Albums** — an adaptive cover grid with instant favourite stars. |
+| **Album** — hero artwork, shuffle / play / favourite controls and a full track list. | **Albums** — an adaptive cover grid with instant favourite stars. |
 
 | <img src="docs/screenshots/artists.png" width="480"> | <img src="docs/screenshots/songs.png" width="480"> |
 | :--: | :--: |
@@ -19,33 +55,7 @@ Targets macOS 26; the floating navigation and playback bar use the system Liquid
 | :--: | :--: |
 | **Search** — best matches followed by artist, album and song sections. | **Queue** — a side panel for Now Playing, Up Next and History. |
 
-| <img src="docs/screenshots/album.png" width="480"> | <img src="docs/screenshots/immersive.png" width="480"> |
-| :--: | :--: |
-| **Album** — hero artwork, shuffle / play / favourite controls and a full track list. | **Immersive Now Playing** — artwork-driven background, lyrics and autoplay / transition queues. |
-
-> The interface is currently Simplified Chinese.
-
-## Features
-
-- Native SwiftUI app with a single Swift toolchain build — no Xcode project or Electron runtime.
-- Streams from Navidrome: original audio first, with an automatic MP3 transcode fallback.
-- Downloads tracks for offline listening; the downloaded library stays browsable when the server or Keychain is unavailable.
-- Browse albums, artists, songs, genres, playlists and favourites, with search grouped into best matches and sections.
-- Immersive Now Playing view: artwork-tinted background, timestamped lyrics that highlight and scroll with playback, and tap-to-seek lines.
-- Menu bar mini player, system playback controls, and a floating player bar that follows you across pages.
-- Playlist import and export.
-- Password storage in the macOS Keychain, or a session-only connection without touching the Keychain.
-- Liquid Glass floating navigation and playback bar; motion respects the system Reduce Motion setting.
-
-## Download & Install
-
-Grab the latest `Pulse-*-macos-arm64.dmg` from [Releases](https://github.com/rmfish/Pulse/releases) and drag `Pulse.app` into Applications.
-
-The current release is an Apple Silicon build signed ad hoc. On first launch, right-click the app and choose **Open**, or clear the quarantine flag:
-
-```sh
-xattr -dr com.apple.quarantine /Applications/Pulse.app
-```
+</details>
 
 ## Build from Source
 
@@ -57,20 +67,6 @@ open dist/Pulse.app
 ```
 
 `build.sh` compiles `Sources/Pulse/*.swift` and produces a signed `.app` in `dist/`. If the Keychain contains exactly one valid code-signing identity it is used automatically; set `PULSE_SIGN_IDENTITY` to a certificate name or fingerprint when several are installed. With no identity the app is signed ad hoc and may ask for Keychain access again after each rebuild. `PULSE_SWIFTC` overrides the compiler path.
-
-## Connect to Navidrome
-
-Click **连接音乐库** (Connect library), then enter your own Navidrome server address, username and password. The password is saved in the macOS Keychain by default; clear the remember checkbox to connect for this run only, without Keychain access. Previously saved connections are restored on the next launch.
-
-Use the gear at the bottom of the sidebar to switch to an HTTPS server or to disconnect. If the Keychain is temporarily unavailable, downloaded tracks remain available in offline mode; **Reconnect** restores online features, and **Retry saved connection** on the connection page re-reads the Keychain and restores the queue.
-
-## Keyboard Shortcuts
-
-| Shortcut | Action |
-| --- | --- |
-| <kbd>⌘F</kbd> | Search |
-| <kbd>Space</kbd> | Play / Pause |
-| <kbd>⌥⌘←</kbd> / <kbd>⌥⌘→</kbd> | Previous / Next track |
 
 ## Releasing
 
